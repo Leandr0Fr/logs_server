@@ -2,7 +2,7 @@
 Contiene los enums utilizados en el proyecto
 """
 
-from enum import Enum, auto, unique
+from enum import Enum, unique
 
 
 @unique
@@ -18,8 +18,8 @@ class LogType(Enum):
 
     """
 
-    INFO = auto()
-    DEBUG = auto()
-    WARNING = auto()
-    ERROR = auto()
-    CRITICAL = auto()
+    INFO = "INFO"
+    DEBUG = "DEBUG"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+    CRITICAL = "CRITICAL"
