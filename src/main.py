@@ -4,10 +4,13 @@ Inicializa la APP, registra las rutas y el lifespan.
 """
 
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from src.routes import register_routes
+
 from src.config.settings import settings
 from src.database.engine import async_engine
+from src.routes import register_routes
+from src.utils.version import get_version_sync
 
 
 @asynccontextmanager
@@ -25,7 +28,7 @@ def create_app() -> FastAPI:
     """
     app_fastapi = FastAPI(
         title="logs_system",
-        version="1.0.0",
+        version=get_version_sync(),
         debug=settings.DEBUG,
         openapi_url=f"{settings.API_V1_STR}/openapi.json",
         lifespan=lifespan,
