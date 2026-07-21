@@ -210,5 +210,6 @@ __marimo__/
 # Docker Local
 docker-compose.override.yml
 
-# Scripts
-scripts/
+# Scripts locales (p. ej. update_version del post-commit)
+scripts/*
+!scripts/entrypoint.sh

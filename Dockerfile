@@ -2,25 +2,28 @@ FROM python:3.12-slim
 
 WORKDIR /src
 
-# Install system dependencies required for building python packages (e.g. asyncpg)
+# Dependencias del sistema para compilar paquetes Python (p. ej. asyncpg)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies
+# Dependencias Python
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
+# Código de la aplicación, migraciones y versión
 COPY src/ ./src/
-COPY .env .
+COPY alembic/ ./alembic/
+COPY alembic.ini .
+COPY version .
+COPY scripts/entrypoint.sh /entrypoint.sh
 
-# Create logs directory
-RUN mkdir -p logs
+# Normalizar finales de línea (CRLF en Windows) y permisos de ejecución
+RUN sed -i 's/\r$//' /entrypoint.sh \
+    && chmod +x /entrypoint.sh \
+    && mkdir -p logs
 
-# Expose port
 EXPOSE 8080
 
-# Run commands
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8080"]
+ENTRYPOINT ["/entrypoint.sh"]
