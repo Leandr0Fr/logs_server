@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from src.cache.redis import redis_cache
 from src.config.settings import settings
 from src.database.engine import async_engine
 from src.routes import register_routes
@@ -14,9 +15,11 @@ from src.utils.version import get_version_sync
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Lifespan de la base de datos"""
+async def lifespan(_app: FastAPI):
+    """Lifespan: conecta Redis al inicio y libera recursos al apagar."""
+    await redis_cache.init()
     yield
+    await redis_cache.close()
     await async_engine.dispose()
 
 

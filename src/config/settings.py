@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     POSTGRES_USER: str | None = None
     POSTGRES_PASSWORD: str | None = None
 
-    REDIS_URL: str | None = None
+    REDIS_URL: str
 
     # Configuración de CORS
     BACKEND_CORS_ORIGINS: list[str] = ["*"]
