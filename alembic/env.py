@@ -13,7 +13,22 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from sqlmodel import SQLModel
 
 from src.config.settings import settings
-import src.database.models  # noqa: F401
+# Registra todos los modelos en SQLModel.metadata para autogenerate / migrate.
+from src.database import models as _models  # noqa: F401
+from src.database.models import (  # noqa: F401
+    ApiKey,
+    App,
+    AppInstance,
+    Credential,
+    Log,
+    Project,
+    ProjectMembership,
+    ProjectMembershipRole,
+    ProjectRole,
+    Role,
+    User,
+    UserRole,
+)
 
 config = context.config
 
