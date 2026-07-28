@@ -3,20 +3,13 @@ Modulo de configuración con Pydantic.
 """
 
 import logging
-from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-
-SRC_DIR = BASE_DIR / "src"
-
-LOG_FILE = BASE_DIR / "logs" / "app.log"
+from src.constants.path import LOG_FILE
 
 # Crear el directorio 'logs' si no existe
 LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-
 
 # Configuración logger
 logging.basicConfig(
