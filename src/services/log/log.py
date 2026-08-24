@@ -48,6 +48,10 @@ async def resolve_instance_id(session: AsyncSession, app_id: int, name: str) -> 
             .values(app_id=app_id, name=name)
             .on_conflict_do_nothing()
         )
+        # Commit inmediato: el id no puede llegar al cache (ni usarse desde
+        # otro worker) antes de que la fila exista para todos. Sin esto, otro
+        # proceso insertaba logs contra una instancia aún no commiteada → FK error.
+        await session.commit()
         instance_id = (await session.exec(lookup)).first()
 
     await redis_cache.client.setex(cache_key, settings.CACHE_TTL_SECONDS, instance_id)

@@ -70,6 +70,9 @@ async def get_ingest_app_id(
 
     cached = await redis_cache.client.get(cache_key)
     if cached is not None:
+        # "" es el marcador negativo: key inválida/revocada ya consultada.
+        if cached == "":
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key inválida")
         return int(cached)
 
     result = await session.exec(
@@ -77,6 +80,8 @@ async def get_ingest_app_id(
     )
     api_key = result.first()
     if api_key is None:
+        # Cache negativo corto: evita que keys inválidas martillen la DB.
+        await redis_cache.client.setex(cache_key, 60, "")
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key inválida")
 
     await redis_cache.client.setex(

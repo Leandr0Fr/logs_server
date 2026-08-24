@@ -91,11 +91,17 @@ Filtros de `GET /logs`: `app_id` (requerido), `instance`, `type`, `consumer`,
 ## Diseño
 
 - **Sesiones**: tokens opacos en Redis con TTL (`TOKEN_TTL_SECONDS`); logout = borrar la clave.
-- **Passwords**: scrypt (stdlib). **API keys**: solo se persiste el hash SHA-256.
+- **Passwords**: scrypt (stdlib). **API keys**: solo se persiste el hash SHA-256;
+  las keys inválidas se cachean en negativo 60s para que no golpeen la DB.
 - **Ingesta**: el lookup de API key y de instancia se cachea en Redis
   (`CACHE_TTL_SECONDS`); el lote se inserta con un solo INSERT masivo.
-- **Consulta**: índice compuesto `(instance_id, id)` para paginar y GIN sobre `data`
-  para filtros JSONB arbitrarios.
+  `log.id` es BIGINT (a miles de logs/s un int32 se agota en días).
+- **Consulta**: siempre paginada (default 100, tope 1000) por cursor `before_id`;
+  índice compuesto `(instance_id, id)` para paginar y GIN `jsonb_path_ops`
+  sobre `data` para filtros de contención.
+- **Escala horizontal**: `UVICORN_WORKERS` en `.env` levanta N procesos
+  (el parseo de lotes grandes es CPU-bound); la creación de instancias es
+  race-safe entre workers.
 
 ## Prueba de stress
 

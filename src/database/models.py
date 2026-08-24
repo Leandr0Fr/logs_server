@@ -4,7 +4,7 @@ Modelos de la base de datos.
 
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Index, UniqueConstraint
+from sqlalchemy import BigInteger, Column, DateTime, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -260,11 +260,24 @@ class Log(SQLModel, table=True):
     __table_args__ = (
         # Cubre el patrón de consulta: filtrar por instancia y paginar por id desc.
         Index("ix_log_instance_id_id", "instance_id", "id"),
-        # Filtros arbitrarios sobre el payload JSON (data @> {...}).
-        Index("ix_log_data_gin", "data", postgresql_using="gin"),
+        # Filtros de contención sobre el payload JSON (data @> {...}).
+        # jsonb_path_ops: más chico y rápido que el default; solo soporta @>,
+        # que es el único operador que usa la API.
+        Index(
+            "ix_log_data_gin",
+            "data",
+            postgresql_using="gin",
+            postgresql_ops={"data": "jsonb_path_ops"},
+        ),
     )
+    # ponytail: crecimiento sin límite; agregar retención (DELETE por lotes vía
+    # cron) o particionado por fecha cuando la tabla pase de decenas de millones.
 
-    id: int | None = Field(default=None, primary_key=True)
+    # BIGINT: a miles de logs/s un int de 32 bits se agota en días.
+    id: int | None = Field(
+        default=None,
+        sa_column=Column(BigInteger, primary_key=True, autoincrement=True),
+    )
     type: LogType = Field(nullable=False)
     message: str = Field(nullable=False)
     consumer: str | None = Field(default=None, nullable=True, index=True)

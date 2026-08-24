@@ -16,6 +16,7 @@ from src.services.log.log import (
     build_log_query,
     ingest_batches,
     ingest_logs,
+    resolve_instance_id,
 )
 
 
@@ -109,6 +110,35 @@ async def test_ingest_batches_multi_instancia(fake_redis):
     assert [r["instance_id"] for r in rows] == [7, 8, 7]
     session.execute.assert_awaited_once()
     session.commit.assert_awaited_once()
+
+
+async def test_resolve_instance_commit_antes_de_cachear(fake_redis):
+    """Al crear una instancia, el commit ocurre antes de cachear el id.
+
+    Si el id llega al cache sin commit, otro worker puede insertar logs
+    contra una instancia que todavía no existe (FK error).
+    """
+    orden = []
+    lookups = [MagicMock(), MagicMock()]
+    lookups[0].first.return_value = None  # no existe: hay que crearla
+    lookups[1].first.return_value = 42  # re-lookup post-commit
+    session = MagicMock()
+    session.exec = AsyncMock(side_effect=lookups)
+    session.execute = AsyncMock()
+    session.commit = AsyncMock(side_effect=lambda: orden.append("commit"))
+    real_setex = fake_redis.setex
+
+    async def spy_setex(*args, **kwargs):
+        orden.append("cache")
+        return await real_setex(*args, **kwargs)
+
+    fake_redis.setex = spy_setex
+
+    instance_id = await resolve_instance_id(session, 1, "nueva")
+
+    assert instance_id == 42
+    assert orden == ["commit", "cache"]
+    assert await fake_redis.get(INSTANCE_CACHE_KEY.format(app_id=1, name="nueva")) == "42"
 
 
 def test_batch_in_tope_total():
