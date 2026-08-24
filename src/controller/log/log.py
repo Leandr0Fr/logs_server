@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.database.session import get_session
-from src.dependencies.auth import get_current_user, get_ingest_app_id
+from src.dependencies.auth import get_ingest_app_id, get_query_identity
 from src.enums.log import LogType
 from src.schemas.log import BatchIn, IngestIn, IngestOut, LogPage
 from src.services.log import log as log_service
@@ -81,14 +81,16 @@ async def query(
     to_date: datetime | None = Query(None, description="Hasta (created_at)"),
     before_id: int | None = Query(None, description="Cursor: id menor a este"),
     limit: int = Query(100, ge=1, le=log_service.MAX_PAGE_SIZE),
-    user: dict = Depends(get_current_user),
+    identity: dict = Depends(get_query_identity),
     session: AsyncSession = Depends(get_session),
 ) -> LogPage:
     """
     Consulta paginada de logs de una app, del más nuevo al más viejo.
 
-    - Autenticación: `Authorization: Bearer <token>`; hay que ser **miembro
-      del proyecto** dueño de la app (cualquier rol).
+    - Autenticación (una de dos):
+      `Authorization: Bearer <token>` siendo **miembro del proyecto** dueño
+      de la app, o header `X-API-Key` con una key de scope **READ** o
+      **READ_WRITE** (solo puede leer los logs de su propia app).
     - Filtros combinables: `instance`, `type`, `consumer` (ej. CUIT),
       `from_date`/`to_date` y `data` con contención JSONB — ej.
       `data={"sucursal": "Centro"}` matchea los logs cuyo payload contiene
@@ -111,9 +113,14 @@ async def query(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, detail="data debe ser un objeto"
             )
 
+    if "key_app_id" in identity and identity["key_app_id"] != app_id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="La key solo puede leer logs de su app"
+        )
+
     page = await log_service.query_logs(
         session,
-        user["user_id"],
+        identity.get("user_id"),
         app_id,
         instance=instance,
         log_type=log_type,

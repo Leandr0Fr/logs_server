@@ -52,7 +52,7 @@ async def create_api_key(
       después solo queda su hash y no se puede recuperar.
     """
     created = await app_service.create_api_key(
-        session, user["user_id"], app_id, payload.description
+        session, user["user_id"], app_id, payload.description, payload.scope
     )
     return ApiKeyCreatedOut(**created)
 

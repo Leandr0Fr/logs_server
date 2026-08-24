@@ -93,6 +93,13 @@ Filtros de `GET /logs`: `app_id` (requerido), `instance`, `type`, `consumer`,
 - **Sesiones**: tokens opacos en Redis con TTL (`TOKEN_TTL_SECONDS`); logout = borrar la clave.
 - **Passwords**: scrypt (stdlib). **API keys**: solo se persiste el hash SHA-256;
   las keys inválidas se cachean en negativo 60s para que no golpeen la DB.
+- **Scopes de API keys**: `WRITE` (solo ingesta: robada no puede leer),
+  `READ` (solo consulta de su propia app vía `GET /logs` con `X-API-Key`:
+  robada no puede inyectar) o `READ_WRITE`. Usá el mínimo necesario.
+- **Rate limit** (Redis, ventana de 60s, configurable en `.env`):
+  login/registro por IP (`RATE_LIMIT_AUTH_PER_MIN=20`), ingesta por app en
+  `/logs` y `/logs/batch` (`RATE_LIMIT_INGEST_PER_MIN=6000`), consultas por
+  usuario o key (`RATE_LIMIT_QUERY_PER_MIN=120`). Devuelve 429.
 - **Ingesta**: el lookup de API key y de instancia se cachea en Redis
   (`CACHE_TTL_SECONDS`); el lote se inserta con un solo INSERT masivo.
   `log.id` es BIGINT (a miles de logs/s un int32 se agota en días).

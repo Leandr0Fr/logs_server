@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # TTL del cache de API keys / instancias en Redis (segundos)
     CACHE_TTL_SECONDS: int = 300
 
+    # Rate limits (requests por minuto)
+    RATE_LIMIT_AUTH_PER_MIN: int = 20  # login/register, por IP
+    RATE_LIMIT_INGEST_PER_MIN: int = 6000  # /logs y /logs/batch, por app
+    RATE_LIMIT_QUERY_PER_MIN: int = 120  # GET /logs, por usuario o key
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True,

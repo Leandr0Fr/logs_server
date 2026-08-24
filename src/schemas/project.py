@@ -6,6 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.enums.api_key import ApiKeyScope
 from src.enums.project_role import ProjectRoleName
 
 
@@ -92,13 +93,23 @@ class ApiKeyIn(BaseModel):
     """Alta de API key para una app."""
 
     model_config = ConfigDict(
-        json_schema_extra={"example": {"description": "key de producción"}}
+        json_schema_extra={
+            "example": {"description": "key de producción", "scope": "WRITE"}
+        }
     )
 
     description: str | None = Field(
         default=None,
         max_length=256,
         description="Nota libre para reconocer la key (ej. entorno o cliente).",
+    )
+    scope: ApiKeyScope = Field(
+        default=ApiKeyScope.WRITE,
+        description=(
+            "Permiso de la key: WRITE (solo ingesta; robada no puede leer), "
+            "READ (solo consulta; robada no puede inyectar logs), "
+            "READ_WRITE (ambas). Usá el mínimo necesario."
+        ),
     )
 
 
@@ -110,6 +121,7 @@ class ApiKeyOut(BaseModel):
         description="Fragmento visible para identificar la key: lg_<prefix>_..."
     )
     description: str | None = Field(description="Nota libre de la key.")
+    scope: ApiKeyScope = Field(description="Permiso: READ, WRITE o READ_WRITE.")
     is_active: bool = Field(description="False si fue revocada.")
     created_at: datetime = Field(description="Fecha de creación.")
 

@@ -8,6 +8,7 @@ from sqlalchemy import BigInteger, Column, DateTime, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
+from src.enums.api_key import ApiKeyScope
 from src.enums.log import LogType
 
 
@@ -236,6 +237,8 @@ class ApiKey(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     key_hash: str = Field(index=True, unique=True, nullable=False)
     prefix: str = Field(index=True, nullable=False)
+    # Permiso de la key: una de escritura robada no puede leer, y viceversa.
+    scope: ApiKeyScope = Field(default=ApiKeyScope.WRITE, nullable=False)
     description: str | None = Field(default=None, nullable=True)
     is_active: bool = Field(default=True, nullable=False)
 

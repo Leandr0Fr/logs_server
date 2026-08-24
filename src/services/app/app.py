@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.cache.redis import redis_cache
 from src.database.models import ApiKey, App, AppInstance
 from src.dependencies.auth import APIKEY_CACHE_KEY
+from src.enums.api_key import ApiKeyScope
 from src.services.project.project import CAN_EDIT, CAN_WRITE, ensure_project_role
 from src.utils.security import new_api_key
 
@@ -93,7 +94,11 @@ async def list_instances(
 
 
 async def create_api_key(
-    session: AsyncSession, user_id: int, app_id: int, description: str | None
+    session: AsyncSession,
+    user_id: int,
+    app_id: int,
+    description: str | None,
+    scope: ApiKeyScope = ApiKeyScope.WRITE,
 ) -> dict:
     """
     Genera una API key para una app (requiere OWNER/EDITOR/WRITER).
@@ -103,6 +108,7 @@ async def create_api_key(
         user_id (int): id del usuario creador.
         app_id (int): id de la app.
         description (str | None): Descripción opcional.
+        scope (ApiKeyScope): Permiso de la key (READ/WRITE/READ_WRITE).
     Returns:
         dict: API key creada, incluye "key" en texto plano.
     """
@@ -114,6 +120,7 @@ async def create_api_key(
         key_hash=key_hash,
         prefix=prefix,
         description=description,
+        scope=scope,
         app_id=app_id,
         user_id=user_id,
     )
@@ -124,6 +131,7 @@ async def create_api_key(
         "id": api_key.id,
         "prefix": api_key.prefix,
         "description": api_key.description,
+        "scope": api_key.scope,
         "is_active": api_key.is_active,
         "created_at": api_key.created_at,
         "key": key,

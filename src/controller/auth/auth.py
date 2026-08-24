@@ -5,8 +5,10 @@ Controlador de autenticación.
 from fastapi import APIRouter, Depends, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.config.settings import settings
 from src.database.session import get_session
 from src.dependencies.auth import get_bearer_token, get_current_user
+from src.dependencies.rate_limit import check_rate
 from src.schemas.auth import LoginIn, RegisterIn, TokenOut, UserOut
 from src.services.auth import auth as auth_service
 
@@ -20,15 +22,18 @@ router = APIRouter(prefix="/auth", tags=["auth"])
     summary="Registra un dev nuevo",
 )
 async def register(
-    payload: RegisterIn, session: AsyncSession = Depends(get_session)
+    payload: RegisterIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ) -> UserOut:
     """
     Crea un usuario con rol **DEV**: puede crear proyectos, apps, API keys
     e invitar a otros devs.
 
-    - No requiere autenticación.
-    - Errores: **409** si el username ya existe.
+    - No requiere autenticación. Rate limit por IP.
+    - Errores: **409** si el username ya existe, **429** por rate limit.
     """
+    await check_rate(f"auth:{request.client.host}", settings.RATE_LIMIT_AUTH_PER_MIN)
     user = await auth_service.register(session, payload.username, payload.password)
     return UserOut(
         id=user.id,
@@ -40,15 +45,19 @@ async def register(
 
 @router.post("/login", response_model=TokenOut, summary="Inicia sesión")
 async def login(
-    payload: LoginIn, session: AsyncSession = Depends(get_session)
+    payload: LoginIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ) -> TokenOut:
     """
     Valida credenciales y devuelve el token de sesión.
 
     Usalo en los demás endpoints como `Authorization: Bearer <token>`.
     Expira solo (TTL del servidor) o con `POST /auth/logout`.
-    Errores: **401** si las credenciales no son válidas.
+    Rate limit por IP contra fuerza bruta.
+    Errores: **401** si las credenciales no son válidas, **429** por rate limit.
     """
+    await check_rate(f"auth:{request.client.host}", settings.RATE_LIMIT_AUTH_PER_MIN)
     token = await auth_service.login(session, payload.username, payload.password)
     return TokenOut(access_token=token)
 

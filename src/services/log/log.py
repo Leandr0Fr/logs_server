@@ -159,13 +159,14 @@ def build_log_query(
 
 
 async def query_logs(
-    session: AsyncSession, user_id: int, app_id: int, **filters
+    session: AsyncSession, user_id: int | None, app_id: int, **filters
 ) -> dict:
     """
-    Consulta logs de una app (requiere ser miembro del proyecto).
+    Consulta logs de una app.
     Args:
         session (AsyncSession): Sesión de DB.
-        user_id (int): id del usuario.
+        user_id (int | None): id del usuario (exige membresía en el proyecto);
+            None cuando ya autorizó una API key de lectura de esa app.
         app_id (int): id de la app.
         **filters: Filtros de build_log_query.
     Returns:
@@ -174,7 +175,8 @@ async def query_logs(
     app = await session.get(App, app_id)
     if app is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="App no encontrada")
-    await ensure_project_role(session, user_id, app.project_id)
+    if user_id is not None:
+        await ensure_project_role(session, user_id, app.project_id)
 
     rows = (await session.exec(build_log_query(app_id, **filters))).all()
     items = [
