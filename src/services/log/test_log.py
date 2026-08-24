@@ -10,8 +10,13 @@ from sqlalchemy.dialects import postgresql
 
 from src.cache.redis import redis_cache
 from src.enums.log import LogType
-from src.schemas.log import IngestIn
-from src.services.log.log import INSTANCE_CACHE_KEY, build_log_query, ingest_logs
+from src.schemas.log import BatchIn, IngestIn
+from src.services.log.log import (
+    INSTANCE_CACHE_KEY,
+    build_log_query,
+    ingest_batches,
+    ingest_logs,
+)
 
 
 @pytest.fixture
@@ -82,3 +87,34 @@ async def test_ingest_logs_bulk(fake_redis):
     rows = session.execute.call_args.args[1]
     assert all(r["instance_id"] == 7 for r in rows)
     session.commit.assert_awaited_once()
+
+
+async def test_ingest_batches_multi_instancia(fake_redis):
+    """Un solo INSERT y un solo commit para varios grupos de instancias."""
+    await fake_redis.set(INSTANCE_CACHE_KEY.format(app_id=1, name="suc-a"), 7)
+    await fake_redis.set(INSTANCE_CACHE_KEY.format(app_id=1, name="suc-b"), 8)
+    session = MagicMock()
+    session.execute = AsyncMock()
+    session.commit = AsyncMock()
+    batches = [
+        IngestIn(instance="suc-a", logs=[{"type": "INFO", "message": "a"}]),
+        IngestIn(instance="suc-b", logs=[{"type": "ERROR", "message": "b"}]),
+        IngestIn(instance="suc-a", logs=[{"type": "INFO", "message": "c"}]),
+    ]
+
+    accepted = await ingest_batches(session, 1, batches)
+
+    assert accepted == 3
+    rows = session.execute.call_args.args[1]
+    assert [r["instance_id"] for r in rows] == [7, 8, 7]
+    session.execute.assert_awaited_once()
+    session.commit.assert_awaited_once()
+
+
+def test_batch_in_tope_total():
+    """BatchIn rechaza más de 10.000 logs en total."""
+    log = {"type": "INFO", "message": "x"}
+    grupo = {"instance": "i", "logs": [log] * 1000}
+    BatchIn(batches=[grupo] * 10)  # 10.000 exactos: válido
+    with pytest.raises(ValueError):
+        BatchIn(batches=[grupo] * 11)  # 11.000: excede

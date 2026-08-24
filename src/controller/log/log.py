@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from src.database.session import get_session
 from src.dependencies.auth import get_current_user, get_ingest_app_id
 from src.enums.log import LogType
-from src.schemas.log import IngestIn, IngestOut, LogPage
+from src.schemas.log import BatchIn, IngestIn, IngestOut, LogPage
 from src.services.log import log as log_service
 
 router = APIRouter(prefix="/logs", tags=["logs"])
@@ -33,6 +33,26 @@ async def ingest(
     La instancia se crea automáticamente si no existe.
     """
     accepted = await log_service.ingest_logs(session, app_id, payload)
+    return IngestOut(accepted=accepted)
+
+
+@router.post(
+    "/batch",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=IngestOut,
+    summary="Carga diferida de logs (X-API-Key)",
+)
+async def ingest_batch(
+    payload: BatchIn,
+    app_id: int = Depends(get_ingest_app_id),
+    session: AsyncSession = Depends(get_session),
+) -> IngestOut:
+    """
+    Recibe logs acumulados (ej. clientes sin internet): varios grupos
+    instancia+logs, hasta 10.000 logs en un request. Cada log puede traer
+    su occurred_at original.
+    """
+    accepted = await log_service.ingest_batches(session, app_id, payload.batches)
     return IngestOut(accepted=accepted)
 
 

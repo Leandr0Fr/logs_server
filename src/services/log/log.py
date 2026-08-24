@@ -54,9 +54,48 @@ async def resolve_instance_id(session: AsyncSession, app_id: int, name: str) -> 
     return instance_id
 
 
+async def ingest_batches(
+    session: AsyncSession, app_id: int, batches: list[IngestIn]
+) -> int:
+    """
+    Inserta varios grupos instancia+logs en un solo INSERT masivo.
+    Pensado también para cargas diferidas (clientes offline): cada log
+    lleva su occurred_at real y created_at marca la recepción.
+    Args:
+        session (AsyncSession): Sesión de DB.
+        app_id (int): id de la app autenticada por API key.
+        batches (list[IngestIn]): Grupos de instancia + logs.
+    Returns:
+        int: Cantidad de logs insertados.
+    """
+    now = datetime.now()
+    instance_ids: dict[str, int] = {}
+    rows = []
+    for batch in batches:
+        if batch.instance not in instance_ids:
+            instance_ids[batch.instance] = await resolve_instance_id(
+                session, app_id, batch.instance
+            )
+        rows.extend(
+            {
+                "type": log.type,
+                "message": log.message,
+                "consumer": log.consumer,
+                "data": log.data,
+                "occurred_at": log.occurred_at,
+                "instance_id": instance_ids[batch.instance],
+                "created_at": now,
+            }
+            for log in batch.logs
+        )
+    await session.execute(insert(Log), rows)
+    await session.commit()
+    return len(rows)
+
+
 async def ingest_logs(session: AsyncSession, app_id: int, payload: IngestIn) -> int:
     """
-    Inserta un lote de logs de una instancia (insert masivo).
+    Inserta un lote de logs de una sola instancia.
     Args:
         session (AsyncSession): Sesión de DB.
         app_id (int): id de la app autenticada por API key.
@@ -64,23 +103,7 @@ async def ingest_logs(session: AsyncSession, app_id: int, payload: IngestIn) -> 
     Returns:
         int: Cantidad de logs insertados.
     """
-    instance_id = await resolve_instance_id(session, app_id, payload.instance)
-    now = datetime.now()
-    rows = [
-        {
-            "type": log.type,
-            "message": log.message,
-            "consumer": log.consumer,
-            "data": log.data,
-            "occurred_at": log.occurred_at,
-            "instance_id": instance_id,
-            "created_at": now,
-        }
-        for log in payload.logs
-    ]
-    await session.execute(insert(Log), rows)
-    await session.commit()
-    return len(rows)
+    return await ingest_batches(session, app_id, [payload])
 
 
 def build_log_query(

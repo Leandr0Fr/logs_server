@@ -42,6 +42,18 @@ curl -X POST $B/logs -H "X-API-Key: lg_..." -H 'Content-Type: application/json' 
      "data": {"cuit": "20-22222222-2", "sucursal": "Norte"}}
   ]}'
 
+# 4b. Cliente offline: sube todo lo acumulado de golpe (occurred_at conserva
+#     el momento real de cada log; created_at marca la recepción)
+curl -X POST $B/logs/batch -H "X-API-Key: lg_..." -H 'Content-Type: application/json' -d '{
+  "batches": [
+    {"instance": "cliente-acme", "logs": [
+      {"type": "INFO", "message": "venta offline", "occurred_at": "2026-08-20T10:00:00Z"}
+    ]},
+    {"instance": "cliente-otro", "logs": [
+      {"type": "ERROR", "message": "sin conexion", "occurred_at": "2026-08-21T09:30:00Z"}
+    ]}
+  ]}'
+
 # 5. Consulta con filtros (miembros del proyecto)
 curl "$B/logs?app_id=1&type=ERROR&consumer=20-22222222-2" -H "Authorization: Bearer $TOKEN"
 curl "$B/logs?app_id=1&data=%7B%22sucursal%22%3A%22Norte%22%7D" -H "Authorization: Bearer $TOKEN"  # data @> {"sucursal":"Norte"}
@@ -68,7 +80,8 @@ curl -X POST $B/projects/1/members -H "Authorization: Bearer $TOKEN" \
 | POST | `/api/v1/apps/{id}/keys` | Bearer (OWNER/EDITOR/WRITER) | Genera API key |
 | GET | `/api/v1/apps/{id}/keys` | Bearer (miembro) | Lista keys (sin secreto) |
 | DELETE | `/api/v1/apps/keys/{id}` | Bearer (OWNER/EDITOR) | Revoca API key |
-| POST | `/api/v1/logs` | X-API-Key | Ingesta en lote |
+| POST | `/api/v1/logs` | X-API-Key | Ingesta en lote (1 instancia, hasta 1000 logs) |
+| POST | `/api/v1/logs/batch` | X-API-Key | Carga diferida offline (multi-instancia, hasta 10.000 logs) |
 | GET | `/api/v1/logs` | Bearer (miembro) | Consulta con filtros y cursor |
 | GET | `/api/v1/health` | — | Estado de DB/Redis y versión |
 
@@ -83,6 +96,15 @@ Filtros de `GET /logs`: `app_id` (requerido), `instance`, `type`, `consumer`,
   (`CACHE_TTL_SECONDS`); el lote se inserta con un solo INSERT masivo.
 - **Consulta**: índice compuesto `(instance_id, id)` para paginar y GIN sobre `data`
   para filtros JSONB arbitrarios.
+
+## Prueba de stress
+
+```bash
+python3 scripts/stress_test.py --requests 300 --concurrency 20 --batch-size 100
+```
+
+Crea su propio dev/proyecto/app/key y mide ingesta concurrente, carga diferida
+y latencia de consultas (solo stdlib, no requiere instalar nada).
 
 ## Desarrollo
 

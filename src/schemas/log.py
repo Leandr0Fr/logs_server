@@ -4,7 +4,7 @@ Schemas de ingesta y consulta de logs.
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from src.enums.log import LogType
 
@@ -25,6 +25,23 @@ class IngestIn(BaseModel):
 
     instance: str = Field(min_length=1, max_length=128)
     logs: list[LogIn] = Field(min_length=1, max_length=1000)
+
+
+MAX_BATCH_TOTAL = 10_000
+
+
+class BatchIn(BaseModel):
+    """Carga diferida (clientes offline): varios grupos instancia+logs juntos."""
+
+    batches: list[IngestIn] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def check_total(self) -> "BatchIn":
+        """Acota el total de logs del request."""
+        total = sum(len(batch.logs) for batch in self.batches)
+        if total > MAX_BATCH_TOTAL:
+            raise ValueError(f"Máximo {MAX_BATCH_TOTAL} logs por request ({total} recibidos)")
+        return self
 
 
 class IngestOut(BaseModel):
