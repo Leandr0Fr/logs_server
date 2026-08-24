@@ -48,6 +48,11 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
 
+    # TTL de la sesión de usuario en Redis (segundos)
+    TOKEN_TTL_SECONDS: int = 60 * 60 * 24
+    # TTL del cache de API keys / instancias en Redis (segundos)
+    CACHE_TTL_SECONDS: int = 300
+
     model_config = SettingsConfigDict(
         env_file=".env",
         case_sensitive=True,

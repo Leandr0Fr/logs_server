@@ -1,0 +1,3 @@
+"""
+Dependencias FastAPI compartidas.
+"""

@@ -2,11 +2,9 @@
 Modelos de la base de datos.
 """
 
-from __future__ import annotations
-
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, UniqueConstraint
+from sqlalchemy import Column, DateTime, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -29,10 +27,10 @@ class User(SQLModel, table=True):
         )
     )
 
-    credentials: list[Credential] = Relationship(back_populates="user")
-    user_roles: list[UserRole] = Relationship(back_populates="user")
-    memberships: list[ProjectMembership] = Relationship(back_populates="user")
-    api_keys: list[ApiKey] = Relationship(back_populates="user")
+    credentials: list["Credential"] = Relationship(back_populates="user")
+    user_roles: list["UserRole"] = Relationship(back_populates="user")
+    memberships: list["ProjectMembership"] = Relationship(back_populates="user")
+    api_keys: list["ApiKey"] = Relationship(back_populates="user")
 
 
 class Credential(SQLModel, table=True):
@@ -51,7 +49,7 @@ class Credential(SQLModel, table=True):
         )
     )
 
-    user: User = Relationship(back_populates="credentials")
+    user: "User" = Relationship(back_populates="credentials")
 
 
 class Role(SQLModel, table=True):
@@ -62,7 +60,7 @@ class Role(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True, nullable=False)
 
-    user_roles: list[UserRole] = Relationship(back_populates="role")
+    user_roles: list["UserRole"] = Relationship(back_populates="role")
 
 
 class UserRole(SQLModel, table=True):
@@ -77,8 +75,8 @@ class UserRole(SQLModel, table=True):
     user_id: int = Field(foreign_key="user.id", nullable=False, index=True)
     role_id: int = Field(foreign_key="role.id", nullable=False, index=True)
 
-    user: User = Relationship(back_populates="user_roles")
-    role: Role = Relationship(back_populates="user_roles")
+    user: "User" = Relationship(back_populates="user_roles")
+    role: "Role" = Relationship(back_populates="user_roles")
 
 
 class Project(SQLModel, table=True):
@@ -104,8 +102,8 @@ class Project(SQLModel, table=True):
         )
     )
 
-    memberships: list[ProjectMembership] = Relationship(back_populates="project")
-    apps: list[App] = Relationship(back_populates="project")
+    memberships: list["ProjectMembership"] = Relationship(back_populates="project")
+    apps: list["App"] = Relationship(back_populates="project")
 
 
 class ProjectRole(SQLModel, table=True):
@@ -116,7 +114,7 @@ class ProjectRole(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True, nullable=False)
 
-    membership_roles: list[ProjectMembershipRole] = Relationship(
+    membership_roles: list["ProjectMembershipRole"] = Relationship(
         back_populates="project_role"
     )
 
@@ -144,9 +142,9 @@ class ProjectMembership(SQLModel, table=True):
         )
     )
 
-    user: User = Relationship(back_populates="memberships")
-    project: Project = Relationship(back_populates="memberships")
-    membership_roles: list[ProjectMembershipRole] = Relationship(
+    user: "User" = Relationship(back_populates="memberships")
+    project: "Project" = Relationship(back_populates="memberships")
+    membership_roles: list["ProjectMembershipRole"] = Relationship(
         back_populates="membership"
     )
 
@@ -171,14 +169,17 @@ class ProjectMembershipRole(SQLModel, table=True):
         foreign_key="projectrole.id", nullable=False, index=True
     )
 
-    membership: ProjectMembership = Relationship(back_populates="membership_roles")
-    project_role: ProjectRole = Relationship(back_populates="membership_roles")
+    membership: "ProjectMembership" = Relationship(back_populates="membership_roles")
+    project_role: "ProjectRole" = Relationship(back_populates="membership_roles")
 
 
 class App(SQLModel, table=True):
     """Aplicación perteneciente a un proyecto."""
 
     __tablename__ = "app"
+    __table_args__ = (
+        UniqueConstraint("project_id", "name", name="uq_app_project_name"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     project_id: int = Field(foreign_key="project.id", nullable=False, index=True)
@@ -199,9 +200,9 @@ class App(SQLModel, table=True):
         )
     )
 
-    project: Project = Relationship(back_populates="apps")
-    instances: list[AppInstance] = Relationship(back_populates="app")
-    api_keys: list[ApiKey] = Relationship(back_populates="app")
+    project: "Project" = Relationship(back_populates="apps")
+    instances: list["AppInstance"] = Relationship(back_populates="app")
+    api_keys: list["ApiKey"] = Relationship(back_populates="app")
 
 
 class AppInstance(SQLModel, table=True):
@@ -223,8 +224,8 @@ class AppInstance(SQLModel, table=True):
         )
     )
 
-    app: App = Relationship(back_populates="instances")
-    logs: list[Log] = Relationship(back_populates="instance")
+    app: "App" = Relationship(back_populates="instances")
+    logs: list["Log"] = Relationship(back_populates="instance")
 
 
 class ApiKey(SQLModel, table=True):
@@ -233,7 +234,7 @@ class ApiKey(SQLModel, table=True):
     __tablename__ = "apikey"
 
     id: int | None = Field(default=None, primary_key=True)
-    key_hash: str = Field(nullable=False)
+    key_hash: str = Field(index=True, unique=True, nullable=False)
     prefix: str = Field(index=True, nullable=False)
     description: str | None = Field(default=None, nullable=True)
     is_active: bool = Field(default=True, nullable=False)
@@ -248,14 +249,20 @@ class ApiKey(SQLModel, table=True):
         )
     )
 
-    app: App = Relationship(back_populates="api_keys")
-    user: User = Relationship(back_populates="api_keys")
+    app: "App" = Relationship(back_populates="api_keys")
+    user: "User" = Relationship(back_populates="api_keys")
 
 
 class Log(SQLModel, table=True):
     """Evento de log asociado a una AppInstance."""
 
     __tablename__ = "log"
+    __table_args__ = (
+        # Cubre el patrón de consulta: filtrar por instancia y paginar por id desc.
+        Index("ix_log_instance_id_id", "instance_id", "id"),
+        # Filtros arbitrarios sobre el payload JSON (data @> {...}).
+        Index("ix_log_data_gin", "data", postgresql_using="gin"),
+    )
 
     id: int | None = Field(default=None, primary_key=True)
     type: LogType = Field(nullable=False)
@@ -267,7 +274,7 @@ class Log(SQLModel, table=True):
     )
 
     instance_id: int = Field(foreign_key="appinstance.id", nullable=False, index=True)
-    instance: AppInstance = Relationship(back_populates="logs")
+    instance: "AppInstance" = Relationship(back_populates="logs")
 
     occurred_at: datetime | None = Field(
         default=None,

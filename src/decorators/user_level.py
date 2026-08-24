@@ -1,64 +1,37 @@
-"""Decorador de autorización por rol del usuario.
+"""Autorización por rol de plataforma.
 
 Uso::
 
-    @router.get("/admin")
-    @require_level(PlatformRole.GOD)
-    async def admin(request: Request):
+    @router.post("/projects")
+    async def create(user: dict = Depends(require_level(PlatformRole.DEV))):
         ...
 """
 
 from collections.abc import Callable
-from functools import wraps
 from typing import Any
 
-from fastapi import HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
 
-from src.cache.redis import redis_cache
+from src.dependencies.auth import get_current_user
 from src.enums.role import PlatformRole
 
 
 def require_level(*allowed_roles: PlatformRole) -> Callable:
-    """Exige que el `role` del JWT coincida con alguno de los roles indicados."""
+    """
+    Dependencia que exige alguno de los roles de plataforma indicados.
+    Args:
+        *allowed_roles (PlatformRole): Roles permitidos.
+    Returns:
+        Callable: Dependencia FastAPI que devuelve el payload de sesión.
+    """
     allowed = {role.value for role in allowed_roles}
 
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            request = kwargs.get("request") or next(
-                (a for a in args if isinstance(a, Request)), None
+    async def dependency(user: dict[str, Any] = Depends(get_current_user)) -> dict:
+        if not allowed & set(user.get("roles", [])):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                detail=f"Se requiere rol: {', '.join(sorted(allowed))}",
             )
-            if request is None:
-                raise RuntimeError("El endpoint debe declarar request: Request")
+        return user
 
-            auth = request.headers.get("Authorization", "")
-            if not auth.startswith("Bearer "):
-                raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="No autenticado")
-
-            token = auth.removeprefix("Bearer ").strip()
-            payload = await _decode_access_token(token)
-
-            if await redis_cache.client.get(f"blacklist:{token}"):
-                raise HTTPException(
-                    status.HTTP_401_UNAUTHORIZED, detail="Token invalidado (logout)"
-                )
-
-            if payload.get("role") not in allowed:
-                raise HTTPException(
-                    status.HTTP_403_FORBIDDEN,
-                    detail=f"Se requiere rol: {', '.join(sorted(allowed))}",
-                )
-
-            return await func(*args, **kwargs)
-
-        return wrapper
-
-    return decorator
-
-
-async def _decode_access_token(_token: str) -> dict[str, Any]:
-    """Placeholder hasta el módulo de auth. El JWT debe traer `role`."""
-    raise HTTPException(
-        status.HTTP_401_UNAUTHORIZED,
-        detail="Autenticación JWT pendiente de implementar",
-    )
+    return dependency
