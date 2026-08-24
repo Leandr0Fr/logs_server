@@ -31,6 +31,16 @@ def create_app() -> FastAPI:
     """
     app_fastapi = FastAPI(
         title="logs_system",
+        description=(
+            "Backend para centralizar logs de múltiples apps e instancias.\n\n"
+            "**Flujo típico**: registrate (`/auth/register`), logueate y usá el "
+            "token como `Authorization: Bearer <token>` → creá un proyecto → "
+            "una app → una API key. La app envía logs con el header "
+            "`X-API-Key` (`POST /logs`, o `POST /logs/batch` para clientes "
+            "offline) y los miembros del proyecto los consultan con filtros "
+            "en `GET /logs`. Invitá otros devs con "
+            "`POST /projects/{id}/members`."
+        ),
         version=get_version_sync(),
         debug=settings.DEBUG,
         openapi_url=f"{settings.API_V1_STR}/openapi.json",

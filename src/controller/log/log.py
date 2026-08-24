@@ -29,8 +29,14 @@ async def ingest(
     session: AsyncSession = Depends(get_session),
 ) -> IngestOut:
     """
-    Recibe un lote de logs de una instancia de la app autenticada.
-    La instancia se crea automáticamente si no existe.
+    Recibe hasta **1000 logs de una instancia** de la app autenticada.
+
+    - Autenticación: header `X-API-Key` (generada en `POST /apps/{id}/keys`).
+    - La instancia se **crea sola** la primera vez que envía logs.
+    - Cada log admite `consumer` (ej. CUIT del cliente) y `data` (JSON libre
+      con la estructura que necesites) para después filtrar en `GET /logs`.
+    - Errores: **401** si la key es inválida o fue revocada,
+      **422** si el lote no valida.
     """
     accepted = await log_service.ingest_logs(session, app_id, payload)
     return IngestOut(accepted=accepted)
@@ -48,9 +54,15 @@ async def ingest_batch(
     session: AsyncSession = Depends(get_session),
 ) -> IngestOut:
     """
-    Recibe logs acumulados (ej. clientes sin internet): varios grupos
-    instancia+logs, hasta 10.000 logs en un request. Cada log puede traer
-    su occurred_at original.
+    Carga diferida para **clientes sin internet**: suben todo lo acumulado
+    de una vez cuando recuperan conexión.
+
+    - Autenticación: header `X-API-Key`.
+    - Acepta varios grupos instancia+logs: hasta **100 grupos** y
+      **10.000 logs** en total, insertados en un solo INSERT masivo.
+    - Mandá `occurred_at` en cada log con la fecha **original** del evento;
+      `created_at` queda como el momento de recepción en el servidor.
+    - Errores: **401** key inválida/revocada, **422** si supera los topes.
     """
     accepted = await log_service.ingest_batches(session, app_id, payload.batches)
     return IngestOut(accepted=accepted)
@@ -73,7 +85,18 @@ async def query(
     session: AsyncSession = Depends(get_session),
 ) -> LogPage:
     """
-    Consulta paginada de logs de una app (requiere ser miembro del proyecto).
+    Consulta paginada de logs de una app, del más nuevo al más viejo.
+
+    - Autenticación: `Authorization: Bearer <token>`; hay que ser **miembro
+      del proyecto** dueño de la app (cualquier rol).
+    - Filtros combinables: `instance`, `type`, `consumer` (ej. CUIT),
+      `from_date`/`to_date` y `data` con contención JSONB — ej.
+      `data={"sucursal": "Centro"}` matchea los logs cuyo payload contiene
+      ese par clave/valor (usa índice GIN, es rápido).
+    - Paginación por cursor: si `next_before_id` no es null, repetí la
+      consulta agregando `before_id=<ese valor>`.
+    - Errores: **401** sin sesión, **404** si la app no existe o no sos
+      miembro del proyecto.
     """
     data_filter = None
     if data is not None:

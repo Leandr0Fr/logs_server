@@ -23,7 +23,11 @@ async def register(
     payload: RegisterIn, session: AsyncSession = Depends(get_session)
 ) -> UserOut:
     """
-    Crea un usuario con rol DEV y sus credenciales.
+    Crea un usuario con rol **DEV**: puede crear proyectos, apps, API keys
+    e invitar a otros devs.
+
+    - No requiere autenticación.
+    - Errores: **409** si el username ya existe.
     """
     user = await auth_service.register(session, payload.username, payload.password)
     return UserOut(
@@ -39,7 +43,11 @@ async def login(
     payload: LoginIn, session: AsyncSession = Depends(get_session)
 ) -> TokenOut:
     """
-    Valida credenciales y devuelve un token de sesión.
+    Valida credenciales y devuelve el token de sesión.
+
+    Usalo en los demás endpoints como `Authorization: Bearer <token>`.
+    Expira solo (TTL del servidor) o con `POST /auth/logout`.
+    Errores: **401** si las credenciales no son válidas.
     """
     token = await auth_service.login(session, payload.username, payload.password)
     return TokenOut(access_token=token)
@@ -52,7 +60,7 @@ async def login(
 )
 async def logout(request: Request, _user: dict = Depends(get_current_user)) -> None:
     """
-    Invalida el token de sesión actual.
+    Invalida el token de sesión actual: deja de servir inmediatamente.
     """
     await auth_service.logout(get_bearer_token(request))
 
@@ -60,6 +68,7 @@ async def logout(request: Request, _user: dict = Depends(get_current_user)) -> N
 @router.get("/me", summary="Sesión actual")
 async def me(user: dict = Depends(get_current_user)) -> dict:
     """
-    Devuelve el payload de la sesión actual.
+    Devuelve la sesión actual: `user_id`, `username` y `roles`.
+    Útil para verificar que el token sigue vivo.
     """
     return user

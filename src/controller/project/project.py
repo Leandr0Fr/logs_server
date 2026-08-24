@@ -28,7 +28,11 @@ async def create_project(
     session: AsyncSession = Depends(get_session),
 ) -> ProjectOut:
     """
-    Crea un proyecto y deja al creador como OWNER.
+    Crea un proyecto y deja al creador como **OWNER**.
+
+    Un proyecto agrupa apps y miembros: los logs se comparten invitando
+    devs con `POST /projects/{id}/members`.
+    Requiere rol de plataforma DEV (todo usuario registrado lo tiene).
     """
     project = await project_service.create_project(
         session, user["user_id"], payload.name
@@ -47,7 +51,7 @@ async def list_projects(
     session: AsyncSession = Depends(get_session),
 ) -> list[ProjectOut]:
     """
-    Lista los proyectos donde el usuario es miembro.
+    Lista los proyectos donde el usuario es miembro, con sus roles en cada uno.
     """
     return [
         ProjectOut(**p)
@@ -68,7 +72,13 @@ async def invite_member(
     session: AsyncSession = Depends(get_session),
 ) -> MemberOut:
     """
-    Agrega un usuario existente al proyecto con un rol (solo OWNER).
+    Agrega un usuario **ya registrado** al proyecto con un rol.
+
+    - Solo el **OWNER** puede invitar.
+    - Roles: OWNER (gestiona miembros), EDITOR (crea apps y keys),
+      WRITER (crea keys), READER (solo lee logs).
+    - Errores: **403** si no sos OWNER, **404** si el username no existe,
+      **409** si ya es miembro.
     """
     member = await project_service.invite_member(
         session, project_id, user["user_id"], payload.username, payload.role
@@ -89,7 +99,12 @@ async def create_app(
     session: AsyncSession = Depends(get_session),
 ) -> AppOut:
     """
-    Crea una app (requiere OWNER/EDITOR).
+    Crea una app dentro del proyecto. Una app agrupa instancias
+    (clientes/entornos) y tiene sus propias API keys.
+
+    - Requiere rol **OWNER o EDITOR** en el proyecto.
+    - Errores: **403** sin rol suficiente, **409** si el nombre ya existe
+      en el proyecto.
     """
     return await app_service.create_app(
         session, user["user_id"], project_id, payload.name
@@ -107,6 +122,7 @@ async def list_apps(
     session: AsyncSession = Depends(get_session),
 ) -> list[AppOut]:
     """
-    Lista las apps del proyecto (cualquier miembro).
+    Lista las apps del proyecto (cualquier miembro). El `id` de cada app
+    es el que se usa en `GET /logs?app_id=...`.
     """
     return await app_service.list_apps(session, user["user_id"], project_id)

@@ -24,7 +24,10 @@ async def list_instances(
     session: AsyncSession = Depends(get_session),
 ) -> list[InstanceOut]:
     """
-    Lista las instancias registradas de una app.
+    Lista las instancias de la app (cualquier miembro del proyecto).
+
+    Las instancias no se crean a mano: aparecen solas la primera vez que
+    envían logs con ese nombre (ej. cada cliente o sucursal).
     """
     return await app_service.list_instances(session, user["user_id"], app_id)
 
@@ -42,7 +45,11 @@ async def create_api_key(
     session: AsyncSession = Depends(get_session),
 ) -> ApiKeyCreatedOut:
     """
-    Genera una API key para la app. El texto plano se devuelve UNA sola vez.
+    Genera una API key para que la app pueda enviar logs (`X-API-Key`).
+
+    - Requiere rol **OWNER, EDITOR o WRITER** en el proyecto.
+    - La key en texto plano se devuelve **una sola vez**: guardala ya,
+      después solo queda su hash y no se puede recuperar.
     """
     created = await app_service.create_api_key(
         session, user["user_id"], app_id, payload.description
@@ -61,7 +68,8 @@ async def list_api_keys(
     session: AsyncSession = Depends(get_session),
 ) -> list[ApiKeyOut]:
     """
-    Lista las API keys de la app (sin el secreto).
+    Lista las API keys de la app (cualquier miembro). Solo muestra el
+    `prefix` identificatorio, nunca el secreto.
     """
     return await app_service.list_api_keys(session, user["user_id"], app_id)
 
@@ -77,6 +85,8 @@ async def revoke_api_key(
     session: AsyncSession = Depends(get_session),
 ) -> None:
     """
-    Desactiva la API key e invalida su cache.
+    Revoca la API key: deja de aceptar ingesta de inmediato.
+
+    Requiere rol **OWNER o EDITOR** en el proyecto de la app.
     """
     await app_service.revoke_api_key(session, user["user_id"], key_id)
