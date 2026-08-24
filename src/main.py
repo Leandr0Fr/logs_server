@@ -6,6 +6,7 @@ Inicializa la APP, registra las rutas y el lifespan.
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from src.cache.redis import redis_cache
 from src.config.settings import settings
@@ -45,6 +46,12 @@ def create_app() -> FastAPI:
         debug=settings.DEBUG,
         openapi_url=f"{settings.API_V1_STR}/openapi.json",
         lifespan=lifespan,
+    )
+    app_fastapi.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.BACKEND_CORS_ORIGINS,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
     register_routes(app_fastapi)
     return app_fastapi
