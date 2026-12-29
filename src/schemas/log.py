@@ -4,7 +4,7 @@ Schemas de ingesta y consulta de logs.
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.enums.log import LogType
 
@@ -59,13 +59,19 @@ class LogIn(BaseModel):
     )
 
 
+MAX_INGEST_TOTAL = 10_000
+
+
 class IngestIn(BaseModel):
-    """Lote de logs de una instancia (la instancia se auto-crea)."""
+    """Lote de logs. La instancia destino la determina la API key.
+
+    Sirve tanto para envío en vivo como para carga diferida (clientes
+    offline que suben lo acumulado): cada log lleva su occurred_at real.
+    """
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "instance": "cliente-acme",
                 "logs": [
                     {
                         "type": "INFO",
@@ -78,72 +84,11 @@ class IngestIn(BaseModel):
         }
     )
 
-    instance: str = Field(
-        min_length=1,
-        max_length=128,
-        description=(
-            "Nombre de la instancia que emite los logs (ej. un cliente, "
-            "una sucursal o un entorno). Se crea sola si no existe."
-        ),
-    )
     logs: list[LogIn] = Field(
         min_length=1,
-        max_length=1000,
-        description="Eventos del lote (máximo 1000 por request).",
+        max_length=MAX_INGEST_TOTAL,
+        description=f"Eventos del lote (máximo {MAX_INGEST_TOTAL} por request).",
     )
-
-
-MAX_BATCH_TOTAL = 10_000
-
-
-class BatchIn(BaseModel):
-    """Carga diferida (clientes offline): varios grupos instancia+logs juntos."""
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "batches": [
-                    {
-                        "instance": "cliente-acme",
-                        "logs": [
-                            {
-                                "type": "INFO",
-                                "message": "Venta offline",
-                                "occurred_at": "2026-08-20T10:00:00Z",
-                            }
-                        ],
-                    },
-                    {
-                        "instance": "cliente-otro",
-                        "logs": [
-                            {
-                                "type": "ERROR",
-                                "message": "Sin conexión al validar stock",
-                                "occurred_at": "2026-08-21T09:30:00Z",
-                            }
-                        ],
-                    },
-                ]
-            }
-        }
-    )
-
-    batches: list[IngestIn] = Field(
-        min_length=1,
-        max_length=100,
-        description=(
-            "Grupos instancia+logs acumulados. Máximo 100 grupos y "
-            f"{MAX_BATCH_TOTAL} logs en total por request."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def check_total(self) -> "BatchIn":
-        """Acota el total de logs del request."""
-        total = sum(len(batch.logs) for batch in self.batches)
-        if total > MAX_BATCH_TOTAL:
-            raise ValueError(f"Máximo {MAX_BATCH_TOTAL} logs por request ({total} recibidos)")
-        return self
 
 
 class IngestOut(BaseModel):

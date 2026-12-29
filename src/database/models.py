@@ -185,6 +185,11 @@ class App(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     project_id: int = Field(foreign_key="project.id", nullable=False, index=True)
     name: str = Field(nullable=False)
+    # Estructura declarada del payload `data` de los logs: lista de
+    # {"name": str, "type": "string"|"number"|"boolean"}. Documentación
+    # viva para la UI y los devs; no se valida en la ingesta (un cliente
+    # viejo no debe perder logs por un campo de más o de menos).
+    log_schema: list | None = Field(default=None, sa_column=Column(JSONB, nullable=True))
     created_at: datetime = Field(
         sa_column=Column(
             DateTime(timezone=True),
@@ -203,11 +208,10 @@ class App(SQLModel, table=True):
 
     project: "Project" = Relationship(back_populates="apps")
     instances: list["AppInstance"] = Relationship(back_populates="app")
-    api_keys: list["ApiKey"] = Relationship(back_populates="app")
 
 
 class AppInstance(SQLModel, table=True):
-    """Instancia/entorno de una app (ej. dev, production)."""
+    """Instancia/entorno de una app (ej. dev, production). Cada una tiene sus keys."""
 
     __tablename__ = "appinstance"
     __table_args__ = (
@@ -227,10 +231,15 @@ class AppInstance(SQLModel, table=True):
 
     app: "App" = Relationship(back_populates="instances")
     logs: list["Log"] = Relationship(back_populates="instance")
+    api_keys: list["ApiKey"] = Relationship(back_populates="instance")
 
 
 class ApiKey(SQLModel, table=True):
-    """API key de una App (token de máquina), generada por un User."""
+    """API key de una instancia (token de máquina), generada por un User.
+
+    Atada a la instancia: una key de dev robada no toca producción, y la
+    ingesta ya sabe a qué instancia van los logs sin pedirlo en el payload.
+    """
 
     __tablename__ = "apikey"
 
@@ -242,7 +251,7 @@ class ApiKey(SQLModel, table=True):
     description: str | None = Field(default=None, nullable=True)
     is_active: bool = Field(default=True, nullable=False)
 
-    app_id: int = Field(foreign_key="app.id", nullable=False, index=True)
+    instance_id: int = Field(foreign_key="appinstance.id", nullable=False, index=True)
     user_id: int = Field(foreign_key="user.id", nullable=False, index=True)
     created_at: datetime = Field(
         sa_column=Column(
@@ -252,7 +261,7 @@ class ApiKey(SQLModel, table=True):
         )
     )
 
-    app: "App" = Relationship(back_populates="api_keys")
+    instance: "AppInstance" = Relationship(back_populates="api_keys")
     user: "User" = Relationship(back_populates="api_keys")
 
 

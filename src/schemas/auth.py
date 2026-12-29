@@ -7,8 +7,8 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class RegisterIn(BaseModel):
-    """Alta de un dev (username + password)."""
+class UserCreateIn(BaseModel):
+    """Alta de un dev (solo GOD): username + password."""
 
     model_config = ConfigDict(
         json_schema_extra={"example": {"username": "dev1", "password": "secreto123"}}
@@ -22,6 +22,17 @@ class RegisterIn(BaseModel):
     )
     password: str = Field(
         min_length=8, max_length=128, description="Mínimo 8 caracteres."
+    )
+
+
+class UserUpdateIn(BaseModel):
+    """Activa o desactiva un usuario (solo GOD)."""
+
+    is_active: bool = Field(
+        description=(
+            "False bloquea nuevos logins. La sesión vigente puede durar "
+            "hasta su TTL (24 h máximo)."
+        )
     )
 
 
@@ -55,4 +66,5 @@ class UserOut(BaseModel):
     id: int = Field(description="Id del usuario.")
     username: str = Field(description="Nombre de usuario.")
     roles: list[str] = Field(description="Roles de plataforma (ej. DEV).")
+    is_active: bool = Field(default=True, description="False si está desactivado.")
     created_at: datetime = Field(description="Fecha de alta.")

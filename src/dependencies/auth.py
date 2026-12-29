@@ -21,7 +21,9 @@ from src.enums.api_key import READ_SCOPES, WRITE_SCOPES, ApiKeyScope
 from src.utils.security import hash_api_key
 
 SESSION_KEY = "session:{token}"
-APIKEY_CACHE_KEY = "apikey:{key_hash}"
+# v2: el valor cacheado pasó de app_id a instance_id; el prefijo nuevo
+# evita leer entradas viejas con el significado anterior.
+APIKEY_CACHE_KEY = "apikey2:{key_hash}"
 
 
 def get_bearer_token(request: Request) -> str:
@@ -59,12 +61,12 @@ async def resolve_api_key(
     x_api_key: str, session: AsyncSession
 ) -> tuple[int, ApiKeyScope]:
     """
-    Autentica una API key y devuelve (app_id, scope), con cache en Redis.
+    Autentica una API key y devuelve (instance_id, scope), con cache en Redis.
     Args:
         x_api_key (str): API key en texto plano.
         session (AsyncSession): Sesión de DB.
     Returns:
-        tuple[int, ApiKeyScope]: id de la app y scope de la key.
+        tuple[int, ApiKeyScope]: id de la instancia y scope de la key.
     """
     key_hash = hash_api_key(x_api_key)
     cache_key = APIKEY_CACHE_KEY.format(key_hash=key_hash)
@@ -74,8 +76,8 @@ async def resolve_api_key(
         # "" es el marcador negativo: key inválida/revocada ya consultada.
         if cached == "":
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="API key inválida")
-        app_id, scope = cached.split(":", 1)
-        return int(app_id), ApiKeyScope(scope)
+        instance_id, scope = cached.split(":", 1)
+        return int(instance_id), ApiKeyScope(scope)
 
     result = await session.exec(
         select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.is_active == True)  # noqa: E712
@@ -89,31 +91,32 @@ async def resolve_api_key(
     await redis_cache.client.setex(
         cache_key,
         settings.CACHE_TTL_SECONDS,
-        f"{api_key.app_id}:{api_key.scope.value}",
+        f"{api_key.instance_id}:{api_key.scope.value}",
     )
-    return api_key.app_id, api_key.scope
+    return api_key.instance_id, api_key.scope
 
 
-async def get_ingest_app_id(
+async def get_ingest_instance_id(
     x_api_key: str = Header(..., alias="X-API-Key"),
     session: AsyncSession = Depends(get_session),
 ) -> int:
     """
-    Autentica la ingesta: exige scope de escritura y aplica rate limit por app.
+    Autentica la ingesta: exige scope de escritura y aplica rate limit
+    por instancia. La key determina a qué instancia van los logs.
     Args:
         x_api_key (str): API key en texto plano.
         session (AsyncSession): Sesión de DB.
     Returns:
-        int: id de la app dueña de la key.
+        int: id de la instancia dueña de la key.
     """
-    app_id, scope = await resolve_api_key(x_api_key, session)
+    instance_id, scope = await resolve_api_key(x_api_key, session)
     if scope not in WRITE_SCOPES:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             detail=f"La key tiene scope {scope.value}: no permite escribir logs",
         )
-    await check_rate(f"ingest:{app_id}", settings.RATE_LIMIT_INGEST_PER_MIN)
-    return app_id
+    await check_rate(f"ingest:{instance_id}", settings.RATE_LIMIT_INGEST_PER_MIN)
+    return instance_id
 
 
 async def get_query_identity(
@@ -129,17 +132,17 @@ async def get_query_identity(
         x_api_key (str | None): API key opcional.
         session (AsyncSession): Sesión de DB.
     Returns:
-        dict: {"user_id": int} o {"key_app_id": int}.
+        dict: {"user_id": int} o {"key_instance_id": int}.
     """
     if x_api_key is not None:
-        app_id, scope = await resolve_api_key(x_api_key, session)
+        instance_id, scope = await resolve_api_key(x_api_key, session)
         if scope not in READ_SCOPES:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN,
                 detail=f"La key tiene scope {scope.value}: no permite leer logs",
             )
-        await check_rate(f"query:key:{app_id}", settings.RATE_LIMIT_QUERY_PER_MIN)
-        return {"key_app_id": app_id}
+        await check_rate(f"query:key:{instance_id}", settings.RATE_LIMIT_QUERY_PER_MIN)
+        return {"key_instance_id": instance_id}
 
     user = await get_current_user(request)
     await check_rate(f"query:user:{user['user_id']}", settings.RATE_LIMIT_QUERY_PER_MIN)

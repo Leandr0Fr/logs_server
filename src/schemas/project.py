@@ -3,6 +3,7 @@ Schemas de proyectos, apps y API keys.
 """
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -58,15 +59,59 @@ class MemberOut(BaseModel):
     roles: list[str] = Field(description="Roles del miembro en el proyecto.")
 
 
+class LogField(BaseModel):
+    """Campo declarado del payload `data` de los logs de una app."""
+
+    name: str = Field(
+        min_length=1,
+        max_length=64,
+        description="Nombre del campo dentro de `data` (ej. sucursal).",
+    )
+    type: Literal["string", "number", "boolean"] = Field(
+        default="string", description="Tipo esperado del campo."
+    )
+
+
 class AppIn(BaseModel):
     """Alta de app dentro de un proyecto."""
 
-    model_config = ConfigDict(json_schema_extra={"example": {"name": "posta-go-api"}})
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "name": "posta-go-api",
+                "log_schema": [
+                    {"name": "sucursal", "type": "string"},
+                    {"name": "total", "type": "number"},
+                ],
+            }
+        }
+    )
 
     name: str = Field(
         min_length=1,
         max_length=128,
         description="Nombre de la app, único dentro del proyecto.",
+    )
+    log_schema: list[LogField] | None = Field(
+        default=None,
+        max_length=50,
+        description=(
+            "Estructura declarada del payload `data` de los logs. Los "
+            "niveles (INFO, DEBUG, WARNING, ERROR, CRITICAL) son fijos y "
+            "no forman parte de esto. Es documentación viva: no se valida "
+            "en la ingesta."
+        ),
+    )
+
+
+class AppUpdateIn(BaseModel):
+    """Edición de una app (solo lo enviado se actualiza)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    log_schema: list[LogField] | None = Field(
+        default=None,
+        max_length=50,
+        description="Reemplaza la estructura declarada del payload `data`.",
     )
 
 
@@ -76,21 +121,34 @@ class AppOut(BaseModel):
     id: int = Field(description="Id de la app (usarlo en /apps/{id} y GET /logs).")
     project_id: int = Field(description="Proyecto al que pertenece.")
     name: str = Field(description="Nombre de la app.")
+    log_schema: list[LogField] | None = Field(
+        default=None, description="Estructura declarada del payload `data`."
+    )
     created_at: datetime = Field(description="Fecha de creación.")
 
 
-class InstanceOut(BaseModel):
-    """Instancia de una app."""
+class InstanceIn(BaseModel):
+    """Alta de instancia/entorno de una app."""
 
-    id: int = Field(description="Id de la instancia.")
+    model_config = ConfigDict(json_schema_extra={"example": {"name": "production"}})
+
     name: str = Field(
-        description="Nombre con el que la app la reportó al ingerir logs."
+        min_length=1,
+        max_length=128,
+        description="Nombre del entorno, único en la app (ej. dev, production).",
     )
-    created_at: datetime = Field(description="Primera vez que envió logs.")
+
+
+class InstanceOut(BaseModel):
+    """Instancia/entorno de una app."""
+
+    id: int = Field(description="Id de la instancia (usarlo para crear keys).")
+    name: str = Field(description="Nombre del entorno (ej. dev, production).")
+    created_at: datetime = Field(description="Fecha de creación.")
 
 
 class ApiKeyIn(BaseModel):
-    """Alta de API key para una app."""
+    """Alta de API key para una instancia."""
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -123,6 +181,8 @@ class ApiKeyOut(BaseModel):
     description: str | None = Field(description="Nota libre de la key.")
     scope: ApiKeyScope = Field(description="Permiso: READ, WRITE o READ_WRITE.")
     is_active: bool = Field(description="False si fue revocada.")
+    instance_id: int = Field(description="Instancia a la que pertenece.")
+    instance_name: str = Field(description="Nombre de la instancia (ej. production).")
     created_at: datetime = Field(description="Fecha de creación.")
 
 

@@ -48,14 +48,20 @@ class Settings(BaseSettings):
 
     DEBUG: bool = False
 
+    # Credenciales del admin de plataforma (rol GOD). Se siembra al arrancar
+    # (python -m src.seed) si el usuario no existe. Sin registro público:
+    # el GOD crea a los devs desde la UI (POST /users).
+    GOD_USERNAME: str | None = None
+    GOD_PASSWORD: str | None = None
+
     # TTL de la sesión de usuario en Redis (segundos)
     TOKEN_TTL_SECONDS: int = 60 * 60 * 24
     # TTL del cache de API keys / instancias en Redis (segundos)
     CACHE_TTL_SECONDS: int = 300
 
     # Rate limits (requests por minuto)
-    RATE_LIMIT_AUTH_PER_MIN: int = 20  # login/register, por IP
-    RATE_LIMIT_INGEST_PER_MIN: int = 6000  # /logs y /logs/batch, por app
+    RATE_LIMIT_AUTH_PER_MIN: int = 20  # login, por IP
+    RATE_LIMIT_INGEST_PER_MIN: int = 6000  # POST /logs, por instancia
     RATE_LIMIT_QUERY_PER_MIN: int = 120  # GET /logs, por usuario o key
 
     model_config = SettingsConfigDict(

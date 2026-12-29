@@ -10,6 +10,7 @@ from src.controller.auth import router as auth_router
 from src.controller.health import router as health_router
 from src.controller.log import router as log_router
 from src.controller.project import router as project_router
+from src.controller.user import router as user_router
 
 
 def register_routes(app: FastAPI) -> None:
@@ -20,5 +21,13 @@ def register_routes(app: FastAPI) -> None:
     Returns:
         None
     """
-    for router in (health_router, auth_router, project_router, app_router, log_router):
+    routers = (
+        health_router,
+        auth_router,
+        user_router,
+        project_router,
+        app_router,
+        log_router,
+    )
+    for router in routers:
         app.include_router(router, prefix=settings.API_V1_STR)

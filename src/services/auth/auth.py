@@ -51,6 +51,60 @@ async def register(session: AsyncSession, username: str, password: str) -> User:
     return user
 
 
+async def list_users(session: AsyncSession) -> list[dict]:
+    """
+    Todos los usuarios de la plataforma con sus roles (para el admin).
+    Args:
+        session (AsyncSession): Sesión de DB.
+    Returns:
+        list[dict]: Usuarios con roles y estado.
+    """
+    result = await session.exec(
+        select(User, Role.name)
+        .join(UserRole, UserRole.user_id == User.id, isouter=True)
+        .join(Role, Role.id == UserRole.role_id, isouter=True)
+        .order_by(User.id)
+    )
+    users: dict[int, dict] = {}
+    for user, role_name in result.all():
+        entry = users.setdefault(
+            user.id,
+            {
+                "id": user.id,
+                "username": user.username,
+                "roles": [],
+                "is_active": user.is_active,
+                "created_at": user.created_at,
+            },
+        )
+        if role_name is not None:
+            entry["roles"].append(role_name)
+    return list(users.values())
+
+
+async def set_user_active(
+    session: AsyncSession, user_id: int, is_active: bool
+) -> User:
+    """
+    Activa o desactiva un usuario. Desactivado no puede loguearse más;
+    su sesión vigente muere sola al expirar el TTL (24 h máximo).
+    Args:
+        session (AsyncSession): Sesión de DB.
+        user_id (int): id del usuario.
+        is_active (bool): Nuevo estado.
+    Returns:
+        User: Usuario actualizado.
+    """
+    user = await session.get(User, user_id)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+    user.is_active = is_active
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return user
+
+
 async def get_user_roles(session: AsyncSession, user_id: int) -> list[str]:
     """
     Roles de plataforma de un usuario.

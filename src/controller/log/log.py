@@ -8,10 +8,11 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.database.models import AppInstance
 from src.database.session import get_session
-from src.dependencies.auth import get_ingest_app_id, get_query_identity
+from src.dependencies.auth import get_ingest_instance_id, get_query_identity
 from src.enums.log import LogType
-from src.schemas.log import BatchIn, IngestIn, IngestOut, LogPage
+from src.schemas.log import IngestIn, IngestOut, LogPage
 from src.services.log import log as log_service
 
 router = APIRouter(prefix="/logs", tags=["logs"])
@@ -25,46 +26,26 @@ router = APIRouter(prefix="/logs", tags=["logs"])
 )
 async def ingest(
     payload: IngestIn,
-    app_id: int = Depends(get_ingest_app_id),
+    instance_id: int = Depends(get_ingest_instance_id),
     session: AsyncSession = Depends(get_session),
 ) -> IngestOut:
     """
-    Recibe hasta **1000 logs de una instancia** de la app autenticada.
+    Recibe hasta **10.000 logs** para la instancia de la key.
 
-    - Autenticación: header `X-API-Key` (generada en `POST /apps/{id}/keys`).
-    - La instancia se **crea sola** la primera vez que envía logs.
-    - Cada log admite `consumer` (ej. CUIT del cliente) y `data` (JSON libre
-      con la estructura que necesites) para después filtrar en `GET /logs`.
+    - Autenticación: header `X-API-Key` (generada en
+      `POST /instances/{id}/keys`). La key ya sabe a qué app e instancia
+      pertenece: no hace falta indicarlo en el payload.
+    - Sirve igual para envío en vivo y para carga diferida (clientes
+      offline): mandá `occurred_at` con la fecha **original** del evento;
+      `created_at` queda como el momento de recepción.
+    - Cada log admite `consumer` (ej. CUIT del cliente) y `data` (JSON
+      libre; declarado en la estructura de la app) para filtrar en
+      `GET /logs`.
     - Errores: **401** si la key es inválida o fue revocada,
+      **403** si la key no tiene scope de escritura,
       **422** si el lote no valida.
     """
-    accepted = await log_service.ingest_logs(session, app_id, payload)
-    return IngestOut(accepted=accepted)
-
-
-@router.post(
-    "/batch",
-    status_code=status.HTTP_202_ACCEPTED,
-    response_model=IngestOut,
-    summary="Carga diferida de logs (X-API-Key)",
-)
-async def ingest_batch(
-    payload: BatchIn,
-    app_id: int = Depends(get_ingest_app_id),
-    session: AsyncSession = Depends(get_session),
-) -> IngestOut:
-    """
-    Carga diferida para **clientes sin internet**: suben todo lo acumulado
-    de una vez cuando recuperan conexión.
-
-    - Autenticación: header `X-API-Key`.
-    - Acepta varios grupos instancia+logs: hasta **100 grupos** y
-      **10.000 logs** en total, insertados en un solo INSERT masivo.
-    - Mandá `occurred_at` en cada log con la fecha **original** del evento;
-      `created_at` queda como el momento de recepción en el servidor.
-    - Errores: **401** key inválida/revocada, **422** si supera los topes.
-    """
-    accepted = await log_service.ingest_batches(session, app_id, payload.batches)
+    accepted = await log_service.ingest_logs(session, instance_id, payload.logs)
     return IngestOut(accepted=accepted)
 
 
@@ -90,7 +71,7 @@ async def query(
     - Autenticación (una de dos):
       `Authorization: Bearer <token>` siendo **miembro del proyecto** dueño
       de la app, o header `X-API-Key` con una key de scope **READ** o
-      **READ_WRITE** (solo puede leer los logs de su propia app).
+      **READ_WRITE** (solo puede leer los logs de **su instancia**).
     - Filtros combinables: `instance`, `type`, `consumer` (ej. CUIT),
       `from_date`/`to_date` y `data` con contención JSONB — ej.
       `data={"sucursal": "Centro"}` matchea los logs cuyo payload contiene
@@ -113,16 +94,23 @@ async def query(
                 status.HTTP_422_UNPROCESSABLE_ENTITY, detail="data debe ser un objeto"
             )
 
-    if "key_app_id" in identity and identity["key_app_id"] != app_id:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail="La key solo puede leer logs de su app"
-        )
+    restrict_instance_id = None
+    if "key_instance_id" in identity:
+        # La key de lectura solo ve los logs de su propia instancia.
+        key_instance = await session.get(AppInstance, identity["key_instance_id"])
+        if key_instance is None or key_instance.app_id != app_id:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                detail="La key solo puede leer logs de su instancia",
+            )
+        restrict_instance_id = key_instance.id
 
     page = await log_service.query_logs(
         session,
         identity.get("user_id"),
         app_id,
         instance=instance,
+        instance_id=restrict_instance_id,
         log_type=log_type,
         consumer=consumer,
         data=data_filter,

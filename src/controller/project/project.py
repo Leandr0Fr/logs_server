@@ -45,6 +45,26 @@ async def create_project(
     )
 
 
+@router.delete(
+    "/{project_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Elimina un proyecto",
+)
+async def delete_project(
+    project_id: int,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """
+    Elimina el proyecto **completo**: apps, instancias, API keys, logs y
+    membresías. Las keys dejan de servir al instante. **Irreversible.**
+
+    - Requiere rol **OWNER** en el proyecto.
+    - Errores: **403** sin rol OWNER, **404** si no existe o no sos miembro.
+    """
+    await project_service.delete_project(session, user["user_id"], project_id)
+
+
 @router.get("", response_model=list[ProjectOut], summary="Mis proyectos")
 async def list_projects(
     user: dict = Depends(get_current_user),
@@ -86,6 +106,27 @@ async def invite_member(
     return MemberOut(**member)
 
 
+@router.get(
+    "/{project_id}/members",
+    response_model=list[MemberOut],
+    summary="Miembros del proyecto",
+)
+async def list_members(
+    project_id: int,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[MemberOut]:
+    """
+    Lista los miembros del proyecto con sus roles (cualquier miembro).
+    """
+    return [
+        MemberOut(**member)
+        for member in await project_service.list_members(
+            session, user["user_id"], project_id
+        )
+    ]
+
+
 @router.post(
     "/{project_id}/apps",
     status_code=status.HTTP_201_CREATED,
@@ -100,14 +141,26 @@ async def create_app(
 ) -> AppOut:
     """
     Crea una app dentro del proyecto. Una app agrupa instancias
-    (clientes/entornos) y tiene sus propias API keys.
+    (entornos como dev/production, cada una con sus API keys) y puede
+    declarar la estructura de sus logs (`log_schema`).
+
+    Los niveles de log (INFO, DEBUG, WARNING, ERROR, CRITICAL) son fijos
+    del sistema; `log_schema` describe solo el payload `data`.
 
     - Requiere rol **OWNER o EDITOR** en el proyecto.
     - Errores: **403** sin rol suficiente, **409** si el nombre ya existe
       en el proyecto.
     """
     return await app_service.create_app(
-        session, user["user_id"], project_id, payload.name
+        session,
+        user["user_id"],
+        project_id,
+        payload.name,
+        log_schema=(
+            [field.model_dump() for field in payload.log_schema]
+            if payload.log_schema is not None
+            else None
+        ),
     )
 
 
